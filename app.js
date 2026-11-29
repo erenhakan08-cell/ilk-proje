@@ -122,9 +122,34 @@ function load() {
   return defaultState();
 }
 
+/* ---------- Kalıcı depolama ----------
+   Veriler iki yere yazılır: localStorage (asıl) + IndexedDB (yedek kopya).
+   Biri silinirse diğerinden geri yüklenir. Ayrıca tarayıcıdan
+   "kalıcı depolama" izni istenir; böylece yer açmak için silinmez. */
+function idb(mode, fn) {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) { reject(new Error('IndexedDB yok')); return; }
+    const open = indexedDB.open('siradaki', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('kv');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('kv', mode);
+      const req = fn(tx.objectStore('kv'));
+      tx.oncomplete = () => { db.close(); resolve(req?.result); };
+      tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+const idbGet = () => idb('readonly', (s) => s.get(STORE_KEY));
+const idbSet = (value) => idb('readwrite', (s) => s.put(value, STORE_KEY));
+let mirrorReady = false; // yedek kopya kontrol edilmeden üzerine yazma
+
 function save() {
+  const json = JSON.stringify(state);
+  if (mirrorReady) idbSet(json).catch(() => {});
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORE_KEY, json);
     return true;
   } catch (e) {
     toast('Kaydedilemedi: depolama dolmuş olabilir. Yüklediğin büyük resimleri kaldırmayı dene.');
@@ -132,6 +157,35 @@ function save() {
   }
 }
 
+function isValidData(s) {
+  return s && Array.isArray(s.collections) && Array.isArray(s.items);
+}
+
+async function initStorage(hadLocal) {
+  if (!hadLocal) {
+    try {
+      const raw = await idbGet();
+      const s = raw && JSON.parse(raw);
+      if (isValidData(s)) {
+        state = { ...s, settings: { ...defaultState().settings, ...(s.settings || {}) } };
+        applyTheme();
+        render();
+        toast('Verilerin yedek kopyadan geri yüklendi');
+      }
+    } catch (e) { /* yedek kopya yok */ }
+  }
+  mirrorReady = true;
+  save();
+  try {
+    if (navigator.storage?.persist) {
+      ui.persisted = (await navigator.storage.persisted()) || (await navigator.storage.persist());
+    }
+  } catch (e) { ui.persisted = false; }
+}
+
+const hadLocalData = (() => {
+  try { return localStorage.getItem(STORE_KEY) !== null; } catch (e) { return false; }
+})();
 let state = load();
 const ui = {
   query: '',
@@ -141,6 +195,7 @@ const ui = {
   calSelected: todayISO(),
   calHidden: new Set(),
   lastCollection: null,
+  persisted: null,
 };
 
 const getCol = (id) => state.collections.find((c) => c.id === id);
@@ -1045,6 +1100,16 @@ function openSettings() {
             <label class="btn">⬆️ Yedekten yükle<input type="file" accept="application/json,.json" id="import" hidden></label>
           </div>
           <p class="muted small">${state.collections.length} bölüm · ${state.items.length} öğe · ${(bytes / 1024).toFixed(0)} KB kullanılıyor</p>
+          <p class="small" id="last-backup">${state.settings.lastBackup
+            ? `Son yedek: ${fmtDate(toISO(new Date(state.settings.lastBackup)), true)}`
+            : '⚠️ Henüz hiç yedek almadın.'}</p>
+        </div>
+
+        <div class="field"><span>Kayıt durumu</span>
+          <p class="small">${ui.persisted
+            ? '🔒 Kalıcı kayıt açık: iPad verilerini yer açmak için silmez.'
+            : '🔓 Tarayıcı kalıcı kayıt iznini henüz vermedi. Uygulamayı ana ekrandan açınca genelde verilir.'}</p>
+          <p class="muted small">Her değişiklik anında iki ayrı yere kaydedilir; biri silinirse diğerinden geri gelir. Safari verilerini temizlemek ya da uygulamayı ana ekrandan silmek ikisini de siler, bu yüzden ara sıra yedek al.</p>
         </div>
 
         <div class="field"><span>Tehlikeli bölge</span>
@@ -1073,6 +1138,9 @@ function openSettings() {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `siradaki-yedek-${todayISO()}.json`;
+      state.settings.lastBackup = Date.now();
+      save();
+      $('#last-backup', m).textContent = `Son yedek: ${fmtDate(todayISO(), true)}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1157,8 +1225,9 @@ window.addEventListener('storage', (e) => {
 
 /* ---------- Başlat ---------- */
 applyTheme();
-save();
 render();
+save();
+initStorage(hadLocalData);
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});

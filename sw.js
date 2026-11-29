@@ -1,5 +1,5 @@
 // Basit çevrimdışı destek: önce ağ, olmazsa önbellek.
-const CACHE = 'siradaki-v2';
+const CACHE = 'siradaki-v3';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

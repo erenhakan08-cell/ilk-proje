@@ -1016,3 +1016,7 @@ body::before {
   .hero { padding: 20px 18px; }
   .hero h1 { font-size: 1.7rem; }
 }
+
+/* Pencere içindeki düğmeler beyaz zeminde kaybolmasın */
+.modal .btn:not(.primary) { background: var(--surface-2); border-color: var(--border); }
+.modal .btn.danger { background: var(--danger-soft); border-color: transparent; }
