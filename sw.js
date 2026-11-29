@@ -1,7 +1,7 @@
 // Basit çevrimdışı destek: önce ağ, olmazsa önbellek.
 // HER GÜNCELLEMEDE bu sürümü (ve app.js'teki APP_VERSION'ı) artır:
 // tarayıcı sw.js'in değiştiğini görünce açık uygulamayı otomatik yeniler.
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 const CACHE = 'siradaki-' + VERSION;
 const IMG_CACHE = 'siradaki-kapaklar'; // internetten gelen kapaklar (sürümle silinmez)
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'icon.svg', 'manifest.webmanifest'];

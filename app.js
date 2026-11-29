@@ -7,7 +7,7 @@
 
 /* ---------- Sabitler ---------- */
 const STORE_KEY = 'siradaki:v1';
-const APP_VERSION = '1.5.0'; // sw.js'teki VERSION ile aynı olmalı
+const APP_VERSION = '1.5.1'; // sw.js'teki VERSION ile aynı olmalı
 
 const TYPES = {
   book:  { label: 'Kitap',       emoji: '📚', search: 'book',  progress: 'Sayfa', placeholder: 'Kitap adını yaz, Enter’a bas…' },
@@ -225,6 +225,18 @@ async function getJSON(url) {
   }
 }
 
+// Vikipedi'de arar; sayfanın ana görseli (filmlerde genelde afiş) kapak olarak gelir.
+function searchWikipedia(lang, text) {
+  const url = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*`
+    + `&generator=search&gsrsearch=${encodeURIComponent(text)}&gsrlimit=8`
+    + `&prop=pageimages%7Cdescription&piprop=thumbnail&pithumbsize=500&pilicense=any`;
+  return getJSON(url).then((j) =>
+    Object.values(j.query?.pages || {})
+      .sort((a, b) => a.index - b.index)
+      .filter((p) => p.thumbnail?.source && !/\.svg/i.test(p.thumbnail.source)) // logo/şemaları atla
+      .map((p) => ({ title: p.title, sub: p.description || 'Vikipedi', img: p.thumbnail.source })));
+}
+
 async function searchCovers(query, kind) {
   const q = encodeURIComponent(query.trim());
   if (!q) return [];
@@ -235,6 +247,8 @@ async function searchCovers(query, kind) {
         title: r.trackName, sub: [(r.releaseDate || '').slice(0, 4), 'Film'].filter(Boolean).join(' · '),
         img: r.artworkUrl100.replace(/\d+x\d+bb/, '600x600bb'),
       }))));
+    jobs.push(searchWikipedia('en', `${query.trim()} film`));
+    jobs.push(searchWikipedia('tr', `${query.trim()} film`));
     jobs.push(getJSON(`https://itunes.apple.com/search?term=${q}&media=tvShow&entity=tvSeason&limit=6`).then((j) =>
       (j.results || []).filter((r) => r.artworkUrl100).map((r) => ({
         title: r.collectionName, sub: 'Dizi',
