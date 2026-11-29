@@ -1,5 +1,8 @@
 // Basit çevrimdışı destek: önce ağ, olmazsa önbellek.
-const CACHE = 'siradaki-v3';
+// HER GÜNCELLEMEDE bu sürümü (ve app.js'teki APP_VERSION'ı) artır:
+// tarayıcı sw.js'in değiştiğini görünce açık uygulamayı otomatik yeniler.
+const VERSION = '1.3.0';
+const CACHE = 'siradaki-' + VERSION;
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
@@ -18,7 +21,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' }) // her seferinde sunucuya sor, eski dosyada takılma
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(req, copy));

@@ -7,6 +7,7 @@
 
 /* ---------- Sabitler ---------- */
 const STORE_KEY = 'siradaki:v1';
+const APP_VERSION = '1.3.0'; // sw.js'teki VERSION ile aynı olmalı
 
 const TYPES = {
   book:  { label: 'Kitap',       emoji: '📚', search: 'book',  progress: 'Sayfa', placeholder: 'Kitap adını yaz, Enter’a bas…' },
@@ -1115,6 +1116,7 @@ function openSettings() {
         <div class="field"><span>Tehlikeli bölge</span>
           <button type="button" class="btn danger ghost" id="reset">Her şeyi sil ve baştan başla</button>
         </div>
+        <p class="muted small center">Sıradaki · sürüm ${APP_VERSION}</p>
       </div>
     </div>`;
 
@@ -1229,6 +1231,33 @@ render();
 save();
 initStorage(hadLocalData);
 
+// Güncellendiyse haber ver
+if (state.settings.seenVersion !== APP_VERSION) {
+  if (state.settings.seenVersion || hadLocalData) toast(`Uygulama güncellendi ✨ Sürüm ${APP_VERSION}`);
+  state.settings.seenVersion = APP_VERSION;
+  save();
+}
+
+/* ---------- Otomatik güncelleme ----------
+   Ana ekrandaki uygulama arka planda açık kalır; tekrar öne gelince
+   ve yarım saatte bir yeni sürüm var mı diye bakılır. Yeni sürüm
+   gelince sayfa kendiliğinden yenilenir (veriler yerinde kalır). */
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    if ($('#modal-root').firstChild) {
+      toast('Yeni sürüm hazır', { label: 'Yenile', run: () => location.reload() });
+      return;
+    }
+    reloading = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    window.addEventListener('focus', check);
+    setInterval(check, 30 * 60 * 1000);
+  }).catch(() => {});
 }
