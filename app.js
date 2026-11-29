@@ -7,7 +7,7 @@
 
 /* ---------- Sabitler ---------- */
 const STORE_KEY = 'siradaki:v1';
-const APP_VERSION = '1.4.1'; // sw.js'teki VERSION ile aynı olmalı
+const APP_VERSION = '1.5.0'; // sw.js'teki VERSION ile aynı olmalı
 
 const TYPES = {
   book:  { label: 'Kitap',       emoji: '📚', search: 'book',  progress: 'Sayfa', placeholder: 'Kitap adını yaz, Enter’a bas…' },
@@ -271,7 +271,51 @@ function autoCover(item) {
     live.image = res[0].img;
     save();
     refresh();
+    localizeCovers();
   }).catch(() => {});
+}
+
+// İnternetteki kapağı indirip küçültür ve uygulamanın içine kaydedilecek hale getirir.
+// Böylece kapak her seferinde internetten yüklenmez, anında görünür (çevrimdışı da).
+async function toLocalImage(url, max = 360) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const r = await fetch(url, { mode: 'cors', signal: ctrl.signal, referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error(r.status);
+    const blob = await r.blob();
+    if (!blob.type.startsWith('image/')) throw new Error('resim değil');
+    return await readImageFile(blob, max);
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// İnternet bağlantılı kapakları sırayla uygulamanın içine alır.
+const coverFailed = new Set();
+let localizing = false;
+let localizeAgain = false;
+async function localizeCovers() {
+  if (localizing) { localizeAgain = true; return; }
+  localizing = true;
+  try {
+    do {
+      localizeAgain = false;
+      for (const it of [...state.items]) {
+        const url = it.image;
+        if (!/^https?:\/\//i.test(url || '') || coverFailed.has(url)) continue;
+        try {
+          const data = await toLocalImage(url);
+          const live = getItem(it.id);
+          if (live && live.image === url) { live.image = data; save(); }
+        } catch (e) {
+          coverFailed.add(url); // izin vermeyen site: önbellekten gösterilmeye devam eder
+        }
+      }
+    } while (localizeAgain);
+  } finally {
+    localizing = false;
+  }
 }
 
 function readImageFile(file, max = 420) {
@@ -398,7 +442,7 @@ function collectionCard(c) {
     <a class="card col-card" href="#/c/${c.id}" style="--c:${safeColor(c.color)}">
       <div class="col-card-top">
         <span class="col-emoji">${esc(c.emoji)}</span>
-        <div class="cover-stack">${covers.map((i) => `<img src="${esc(i.image)}" alt="" loading="lazy">`).join('')}</div>
+        <div class="cover-stack">${covers.map((i) => `<img src="${esc(i.image)}" alt="" referrerpolicy="no-referrer">`).join('')}</div>
       </div>
       <h3>${esc(c.name)}</h3>
       <p class="muted small">${its.length ? `${done} / ${its.length} tamamlandı` : 'Henüz boş — ilk öğeni ekle'}</p>
@@ -538,7 +582,7 @@ function itemRow(i, num, canDrag) {
     <li class="item ${i.done ? 'is-done' : ''} ${d?.cls === 'overdue' ? 'is-overdue' : ''}" data-id="${i.id}" style="--c:${safeColor(c.color)}">
       ${canDrag ? `<button class="handle" aria-label="Sırayı değiştirmek için sürükle" title="Sürükle">${ICON.grip}</button>` : '<span class="handle-spacer"></span>'}
       <span class="num">${num ?? ''}</span>
-      <div class="cover">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span>${esc(initials(i.title))}</span>`}</div>
+      <div class="cover">${img ? `<img src="${esc(img)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(initials(i.title))}</span>`}</div>
       <button class="item-body" data-action="edit-item" data-id="${i.id}">
         <span class="title">${esc(i.title)}</span>
         ${meta ? `<span class="meta">${meta}</span>` : ''}
@@ -716,7 +760,7 @@ function agendaRow(i) {
   return `
     <li>
       <button class="agenda-row ${i.done ? 'is-done' : ''}" data-action="edit-item" data-id="${i.id}" style="--c:${safeColor(c.color)}">
-        <span class="agenda-cover">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(c.emoji)}</span>
+        <span class="agenda-cover">${img ? `<img src="${esc(img)}" alt="" referrerpolicy="no-referrer">` : esc(c.emoji)}</span>
         <span class="agenda-text"><span class="title">${esc(i.title)}</span><span class="muted small">${esc(c.name)}</span></span>
         ${i.done ? '<span class="chip ok">✓ Bitti</span>' : `<span class="chip due ${d.cls}">${d.text}</span>`}
       </button>
@@ -1109,6 +1153,7 @@ function openItemModal({ id, collectionId, due } = {}) {
       closeModal();
       refresh();
       toast(existing ? 'Kaydedildi' : 'Eklendi');
+      localizeCovers();
     });
 
     if (!existing) f.title.focus();
@@ -1406,7 +1451,7 @@ window.addEventListener('storage', (e) => {
 applyTheme();
 render();
 save();
-initStorage(hadLocalData);
+initStorage(hadLocalData).then(() => setTimeout(localizeCovers, 1500));
 
 // Güncellendiyse haber ver
 if (state.settings.seenVersion !== APP_VERSION) {
