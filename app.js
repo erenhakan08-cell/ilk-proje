@@ -7,7 +7,7 @@
 
 /* ---------- Sabitler ---------- */
 const STORE_KEY = 'siradaki:v1';
-const APP_VERSION = '1.4.0'; // sw.js'teki VERSION ile aynı olmalı
+const APP_VERSION = '1.4.1'; // sw.js'teki VERSION ile aynı olmalı
 
 const TYPES = {
   book:  { label: 'Kitap',       emoji: '📚', search: 'book',  progress: 'Sayfa', placeholder: 'Kitap adını yaz, Enter’a bas…' },
