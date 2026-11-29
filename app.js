@@ -7,7 +7,7 @@
 
 /* ---------- Sabitler ---------- */
 const STORE_KEY = 'siradaki:v1';
-const APP_VERSION = '1.5.1'; // sw.js'teki VERSION ile aynı olmalı
+const APP_VERSION = '1.6.0'; // sw.js'teki VERSION ile aynı olmalı
 
 const TYPES = {
   book:  { label: 'Kitap',       emoji: '📚', search: 'book',  progress: 'Sayfa', placeholder: 'Kitap adını yaz, Enter’a bas…' },
@@ -30,6 +30,8 @@ const ICON = {
   edit: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
   close: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   left: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
+  list: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
+  shelf: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 21h20"/><rect x="4" y="5" width="4" height="16" rx="1"/><rect x="9" y="8" width="4" height="13" rx="1"/><path d="M15.2 9.3l3.8-1 3 12-3.8 1z"/></svg>',
   right: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>',
 };
 
@@ -499,6 +501,10 @@ function renderCollection(id) {
         <option value="due">Bitiş tarihine göre</option>
         <option value="name">İsme göre (A–Z)</option>
       </select>
+      <div class="view-seg" role="group" aria-label="Görünüm">
+        <button type="button" data-action="set-view" data-view="list" title="Liste görünümü" aria-label="Liste görünümü">${ICON.list}</button>
+        <button type="button" data-action="set-view" data-view="shelf" title="Raf görünümü" aria-label="Raf görünümü">${ICON.shelf}</button>
+      </div>
     </div>
 
     <div id="list-area"></div>`;
@@ -542,7 +548,13 @@ function updateCollectionList(cid) {
   if (ui.sort === 'due') view = [...view].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
   if (ui.sort === 'name') view = [...view].sort((a, b) => a.title.localeCompare(b.title, 'tr'));
   const doneView = done.filter(match);
-  const canDrag = ui.sort === 'manual' && !q;
+  const shelf = c.view === 'shelf';
+  const canDrag = ui.sort === 'manual' && !q && !shelf;
+  $$('.view-seg button').forEach((b) => {
+    const on = b.dataset.view === (shelf ? 'shelf' : 'list');
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  });
 
   const pct = all.length ? Math.round((done.length / all.length) * 100) : 0;
   $('#col-summary').textContent = all.length
@@ -558,7 +570,9 @@ function updateCollectionList(cid) {
       <p class="muted">Yukarıdaki kutuya bir isim yazıp Enter’a bas. ${c.type !== 'other' ? 'Kapağını internetten otomatik bulmaya çalışırım.' : ''}</p>
     </div>`;
   } else {
-    if (view.length) {
+    if (view.length && shelf) {
+      html += shelfHTML(view, (i) => rank.get(i.id));
+    } else if (view.length) {
       html += `<ol class="list" id="pending-list" data-col="${cid}">${view.map((i) => itemRow(i, rank.get(i.id), canDrag)).join('')}</ol>`;
       if (!canDrag && ui.sort !== 'manual') html += `<p class="hint">Sürükleyerek sıralamak için “Benim sıram”ı seç.</p>`;
     } else if (pending.length) {
@@ -571,7 +585,7 @@ function updateCollectionList(cid) {
         <button class="done-toggle" data-action="toggle-show-done" aria-expanded="${ui.showDone}">
           <span>Tamamlananlar (${doneView.length})</span><span class="caret">${ui.showDone ? '▴' : '▾'}</span>
         </button>
-        ${ui.showDone ? `<ol class="list done-list">${doneView.map((i) => itemRow(i, null, false)).join('')}</ol>` : ''}`;
+        ${ui.showDone ? (shelf ? shelfHTML(doneView, () => null) : `<ol class="list done-list">${doneView.map((i) => itemRow(i, null, false)).join('')}</ol>`) : ''}`;
     }
   }
   $('#list-area').innerHTML = html;
@@ -604,6 +618,33 @@ function itemRow(i, num, canDrag) {
       </button>
       <button class="check ${i.done ? 'on' : ''}" data-action="toggle-done" data-id="${i.id}"
         aria-label="${i.done ? 'Tamamlanmadı olarak işaretle' : 'Tamamlandı olarak işaretle'}" title="${i.done ? 'Geri al' : 'Bitti'}">${ICON.check}</button>
+    </li>`;
+}
+
+/* ---------- Raf görünümü ---------- */
+function shelfHTML(items, numOf) {
+  return `<ol class="shelf">${items.map((i) => shelfBook(i, numOf(i))).join('')}</ol>`;
+}
+
+function shelfBook(i, num) {
+  const c = getCol(i.collectionId);
+  const img = safeImg(i.image);
+  const d = !i.done && i.due ? dueInfo(i.due) : null;
+  const prog = i.total > 0 ? Math.min(100, Math.round(((i.current || 0) / i.total) * 100)) : null;
+  const label = [num ? `${num}.` : '', i.title, d ? `(${d.text})` : '', i.done ? '(tamamlandı)' : ''].filter(Boolean).join(' ');
+  const urgent = d && ['overdue', 'today', 'soon'].includes(d.cls);
+  return `
+    <li class="shelf-slot" style="--c:${safeColor(c.color)}">
+      <button class="book ${i.done ? 'is-done' : ''}" data-action="edit-item" data-id="${i.id}" title="${esc(i.title)}" aria-label="${esc(label)}">
+        <span class="book-cover">
+          ${img ? `<img src="${esc(img)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : `<span class="book-blank">${esc(i.title)}</span>`}
+          ${num ? `<span class="book-num">${num}</span>` : ''}
+          ${i.done ? `<span class="book-done">${ICON.check}</span>` : ''}
+          ${urgent ? `<span class="book-due ${d.cls}">${esc(d.text)}</span>` : ''}
+          ${prog !== null && !i.done ? `<span class="book-prog"><span style="width:${prog}%"></span></span>` : ''}
+        </span>
+        <span class="book-title">${esc(i.title)}</span>
+      </button>
     </li>`;
 }
 
@@ -1437,6 +1478,16 @@ const actions = {
   'select-day': (el) => { ui.calSelected = el.dataset.day; renderCalendar(); },
   'cal-prev': () => { const { y, m } = ui.calMonth; ui.calMonth = m ? { y, m: m - 1 } : { y: y - 1, m: 11 }; renderCalendar(); },
   'cal-next': () => { const { y, m } = ui.calMonth; ui.calMonth = m < 11 ? { y, m: m + 1 } : { y: y + 1, m: 0 }; renderCalendar(); },
+  'set-view': (el) => {
+    const c = getCol(currentRoute().id);
+    if (!c) return;
+    const v = el.dataset.view === 'shelf' ? 'shelf' : 'list';
+    if ((c.view || 'list') === v) return;
+    c.view = v;
+    save();
+    updateCollectionList(c.id);
+    if (v === 'shelf' && ui.sort === 'manual') toast('Sırayı değiştirmek için liste görünümünde sürükle.');
+  },
   'cal-today': () => { const d = new Date(); ui.calMonth = { y: d.getFullYear(), m: d.getMonth() }; ui.calSelected = todayISO(); renderCalendar(); },
   'cal-toggle-col': (el) => { const id = el.dataset.id; ui.calHidden.has(id) ? ui.calHidden.delete(id) : ui.calHidden.add(id); renderCalendar(); },
 };

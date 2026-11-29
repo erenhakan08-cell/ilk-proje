@@ -29,6 +29,8 @@ Kurulum gerektirmez: düz HTML + CSS + JavaScript. Veriler tarayıcında (localS
 - Kapağı elle seçmek, telefondan/bilgisayardan resim yüklemek ya da bağlantı yapıştırmak da mümkün.
 - ✓ ile tamamla → “Tamamlananlar” bölümüne iner (geri alınabilir).
 - Arama ve sıralama (benim sıram / bitiş tarihi / isim).
+- **Raf görünümü:** Listenin yanındaki düğmeyle kapaklar ahşap bir kitaplık rafına dizilir. Sıra numarası,
+  yaklaşan/geciken tarih ve ilerleme kapağın üstünde görünür. Her bölüm seçtiğin görünümü hatırlar.
 
 **Tarihler ve takvim**
 - “Şu tarihe kadar bitecek” bitiş tarihi; hızlı seçim: Bugün, Yarın, 1 hafta, 1 ay.
