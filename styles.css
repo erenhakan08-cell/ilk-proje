@@ -1020,3 +1020,83 @@ body::before {
 /* Pencere içindeki düğmeler beyaz zeminde kaybolmasın */
 .modal .btn:not(.primary) { background: var(--surface-2); border-color: var(--border); }
 .modal .btn.danger { background: var(--danger-soft); border-color: transparent; }
+
+/* ===================== Notlar ===================== */
+.notes-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 14px; }
+.notes-head h1 { font-weight: 800; }
+.notes-head p { margin: 4px 0 0; }
+.notes-sub { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 18px 2px 10px; }
+.notes-grid { columns: 230px; column-gap: 12px; }
+.note-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 14px 16px 12px;
+  break-inside: avoid;
+  text-align: left;
+  border-radius: 18px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-strong);
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: saturate(1.6) blur(16px);
+  backdrop-filter: saturate(1.6) blur(16px);
+  transition: transform .15s, box-shadow .15s;
+}
+.note-card.tinted {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--n) 42%, var(--glass-strong)), color-mix(in srgb, var(--n) 18%, var(--glass-strong)));
+  border-color: color-mix(in srgb, var(--n) 45%, transparent);
+}
+.note-card:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -18px var(--n); }
+.note-title { font-weight: 750; font-size: 1rem; padding-right: 22px; overflow-wrap: anywhere; }
+.note-text {
+  font-size: .9rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 10;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.note-date { font-size: .72rem; color: var(--muted); margin-top: 2px; }
+.pin { position: absolute; top: 10px; right: 12px; font-size: .85rem; }
+.empty-cta { margin-top: 14px !important; }
+
+.note-modal.tinted { background: linear-gradient(170deg, color-mix(in srgb, var(--n) 22%, var(--surface)), var(--surface) 70%); }
+.note-form .modal-body { gap: 10px; }
+.head-actions { display: flex; gap: 4px; }
+.pin-btn { font-size: 1.05rem; filter: grayscale(1); opacity: .45; }
+.pin-btn.on { filter: none; opacity: 1; background: var(--surface-2); }
+.note-title-input {
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  font-size: 1.35rem;
+  font-weight: 800;
+  outline: none;
+}
+.note-textarea {
+  width: 100%;
+  min-height: 260px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+}
+.note-status { align-self: center; }
+.swatch.none { background: repeating-linear-gradient(45deg, var(--surface-2) 0 4px, var(--surface) 4px 8px); }
+
+@media (max-width: 640px) {
+  .tabs a { padding: 6px 11px; }
+  .notes-grid { columns: 2; column-gap: 10px; }
+  .note-card { padding: 12px; margin-bottom: 10px; }
+  .note-text { -webkit-line-clamp: 8; }
+  .note-textarea { min-height: 200px; }
+}

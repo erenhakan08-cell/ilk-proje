@@ -7,7 +7,7 @@
 
 /* ---------- Sabitler ---------- */
 const STORE_KEY = 'siradaki:v1';
-const APP_VERSION = '1.3.0'; // sw.js'teki VERSION ile aynı olmalı
+const APP_VERSION = '1.4.0'; // sw.js'teki VERSION ile aynı olmalı
 
 const TYPES = {
   book:  { label: 'Kitap',       emoji: '📚', search: 'book',  progress: 'Sayfa', placeholder: 'Kitap adını yaz, Enter’a bas…' },
@@ -17,6 +17,7 @@ const TYPES = {
 };
 
 const COLORS = ['#5b4cf0', '#e5484d', '#f59e0b', '#12a594', '#0b84d8', '#d6409f', '#8e4ec6', '#64748b'];
+const NOTE_COLORS = ['', '#f5c542', '#ff9f43', '#ff7ab6', '#a78bfa', '#4aa8ff', '#3dd68c'];
 const EMOJIS = ['📚', '🎬', '📝', '📺', '🎮', '🎧', '🎵', '🎨', '✈️', '🍳', '🏋️', '🌱', '💼', '🧩', '⭐', '📌'];
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const MONTHS_SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
@@ -105,6 +106,7 @@ function defaultState() {
       { id: uid(), name: 'Çözülecek test kitapları', emoji: '📝', color: COLORS[3], type: 'test', createdAt: now },
     ],
     items: [],
+    notes: [],
     settings: { theme: 'system', autoCover: true },
   };
 }
@@ -116,6 +118,7 @@ function load() {
       const s = JSON.parse(raw);
       if (s && Array.isArray(s.collections) && Array.isArray(s.items)) {
         s.settings = { theme: 'system', autoCover: true, ...(s.settings || {}) };
+        if (!Array.isArray(s.notes)) s.notes = [];
         return s;
       }
     }
@@ -299,15 +302,18 @@ function currentRoute() {
   const parts = (location.hash.slice(1) || '/').split('/').filter(Boolean);
   if (parts[0] === 'c' && parts[1]) return { name: 'collection', id: parts[1] };
   if (parts[0] === 'takvim') return { name: 'calendar' };
+  if (parts[0] === 'notlar') return { name: 'notes' };
   return { name: 'home' };
 }
 
 function render() {
   const r = currentRoute();
-  $$('.tabs a').forEach((a) => a.classList.toggle('active',
-    (a.dataset.tab === 'calendar') === (r.name === 'calendar')));
+  if (!Array.isArray(state.notes)) state.notes = [];
+  const tab = r.name === 'calendar' || r.name === 'notes' ? r.name : 'home';
+  $$('.tabs a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
   if (r.name === 'collection') renderCollection(r.id);
   else if (r.name === 'calendar') renderCalendar();
+  else if (r.name === 'notes') renderNotes();
   else renderHome();
 }
 
@@ -315,6 +321,7 @@ function render() {
 function refresh() {
   const r = currentRoute();
   if (r.name === 'collection' && $('#list-area')) updateCollectionList(r.id);
+  else if (r.name === 'notes' && $('#notes-area')) updateNotes();
   else render();
 }
 
@@ -716,8 +723,173 @@ function agendaRow(i) {
     </li>`;
 }
 
+/* ---------- Notlar ---------- */
+function noteDate(ts) {
+  const d = new Date(ts);
+  return toISO(d) === todayISO() ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : fmtDate(toISO(d));
+}
+
+function renderNotes() {
+  app.innerHTML = `
+    <section class="notes-head">
+      <div>
+        <h1>Notlar</h1>
+        <p class="muted small" id="notes-count"></p>
+      </div>
+      <button class="btn primary" data-action="new-note">+ Yeni not</button>
+    </section>
+    <div class="toolbar">
+      <input type="search" id="note-search" placeholder="Notlarda ara…" aria-label="Notlarda ara">
+    </div>
+    <div id="notes-area"></div>`;
+  const search = $('#note-search');
+  search.value = ui.noteQuery || '';
+  search.addEventListener('input', () => { ui.noteQuery = search.value; updateNotes(); });
+  updateNotes();
+}
+
+function updateNotes() {
+  const q = lower((ui.noteQuery || '').trim());
+  const all = [...state.notes].sort((a, b) => b.updatedAt - a.updatedAt);
+  const list = all.filter((n) => !q || lower(n.title).includes(q) || lower(n.text).includes(q));
+  const pinned = list.filter((n) => n.pinned);
+  const other = list.filter((n) => !n.pinned);
+  $('#notes-count').textContent = all.length ? `${all.length} not` : '';
+
+  let html = '';
+  if (!all.length) {
+    html = `<div class="empty">
+      <div class="empty-emoji">🗒️</div>
+      <p><b>Henüz not yok.</b></p>
+      <p class="muted">Aklına gelenleri, ders notlarını, sevdiğin alıntıları buraya yaz.</p>
+      <p class="empty-cta"><button class="btn primary" data-action="new-note">+ İlk notunu yaz</button></p>
+    </div>`;
+  } else if (!list.length) {
+    html = '<p class="muted center pad">Aramana uyan not yok.</p>';
+  } else {
+    if (pinned.length) html += `<h2 class="notes-sub">📌 Sabitlenenler</h2><div class="notes-grid">${pinned.map(noteCard).join('')}</div>`;
+    if (other.length) html += `${pinned.length ? '<h2 class="notes-sub">Diğer notlar</h2>' : ''}<div class="notes-grid">${other.map(noteCard).join('')}</div>`;
+  }
+  $('#notes-area').innerHTML = html;
+}
+
+function noteCard(n) {
+  return `
+    <button class="note-card ${n.color ? 'tinted' : ''}" data-action="edit-note" data-id="${n.id}" style="--n:${n.color ? safeColor(n.color) : '#6d5dfc'}">
+      ${n.pinned ? '<span class="pin" title="Sabitlendi">📌</span>' : ''}
+      ${n.title ? `<span class="note-title">${esc(n.title)}</span>` : ''}
+      ${n.text ? `<span class="note-text">${esc(n.text)}</span>` : ''}
+      <span class="note-date">${noteDate(n.updatedAt)}</span>
+    </button>`;
+}
+
+function openNoteModal(id) {
+  let note = id ? state.notes.find((n) => n.id === id) : null;
+  if (id && !note) return;
+  const draft = note
+    ? { title: note.title, text: note.text, color: note.color, pinned: note.pinned }
+    : { title: '', text: '', color: '', pinned: false };
+  let dirty = false;
+  let deleted = false;
+  let timer = 0;
+
+  // Yazdıkça otomatik kaydet
+  const commit = () => {
+    clearTimeout(timer);
+    if (!dirty || deleted) return;
+    dirty = false;
+    if (!note) {
+      if (!draft.title.trim() && !draft.text.trim()) return;
+      note = { id: uid(), createdAt: Date.now(), updatedAt: Date.now(), ...draft };
+      state.notes.push(note);
+    } else {
+      Object.assign(note, draft, { updatedAt: Date.now() });
+    }
+    save();
+    const st = $('#note-status');
+    if (st) st.textContent = '✓ Kaydedildi';
+  };
+  const change = () => {
+    dirty = true;
+    const st = $('#note-status');
+    if (st) st.textContent = 'Kaydediliyor…';
+    clearTimeout(timer);
+    timer = setTimeout(commit, 400);
+  };
+
+  const html = `
+    <div class="form note-form">
+      <div class="modal-head">
+        <h2>${note ? 'Not' : 'Yeni not'}</h2>
+        <div class="head-actions">
+          <button type="button" class="icon-btn pin-btn" id="note-pin" title="Sabitle" aria-label="Sabitle">📌</button>
+          <button type="button" class="icon-btn" data-close aria-label="Kapat">${ICON.close}</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <input class="note-title-input" id="note-title" placeholder="Başlık" maxlength="120" aria-label="Başlık">
+        <textarea class="note-textarea" id="note-text" placeholder="Notunu yaz…" aria-label="Not"></textarea>
+        <div class="swatches" id="note-colors">
+          ${NOTE_COLORS.map((c) => `<button type="button" class="swatch ${c ? '' : 'none'}" data-color="${c}" style="--c:${c || 'transparent'}" aria-label="${c ? 'Renk' : 'Renksiz'}"></button>`).join('')}
+        </div>
+      </div>
+      <div class="modal-foot">
+        ${note ? '<button type="button" class="btn danger ghost" id="note-del">Sil</button>' : ''}
+        <span class="muted small note-status" id="note-status">${note ? 'Son düzenleme: ' + noteDate(note.updatedAt) : 'Yazdıkça kaydedilir'}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn primary" data-close>Bitti</button>
+      </div>
+    </div>`;
+
+  openModal(html, (m) => {
+    m.classList.add('note-modal');
+    const title = $('#note-title', m);
+    const text = $('#note-text', m);
+    title.value = draft.title;
+    text.value = draft.text;
+    const drawLook = () => {
+      m.classList.toggle('tinted', !!draft.color);
+      m.style.setProperty('--n', draft.color || 'transparent');
+      $$('#note-colors .swatch', m).forEach((b) => b.classList.toggle('on', b.dataset.color === draft.color));
+      $('#note-pin', m).classList.toggle('on', draft.pinned);
+      $('#note-pin', m).setAttribute('aria-pressed', String(draft.pinned));
+    };
+    drawLook();
+    title.addEventListener('input', () => { draft.title = title.value; change(); });
+    text.addEventListener('input', () => { draft.text = text.value; change(); });
+    title.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); text.focus(); } });
+    $('#note-colors', m).addEventListener('click', (e) => {
+      const b = e.target.closest('[data-color]');
+      if (!b) return;
+      draft.color = b.dataset.color;
+      drawLook();
+      change();
+    });
+    $('#note-pin', m).addEventListener('click', () => {
+      draft.pinned = !draft.pinned;
+      drawLook();
+      change();
+    });
+    $('#note-del', m)?.addEventListener('click', () => {
+      deleted = true;
+      const idx = state.notes.indexOf(note);
+      const removed = note;
+      if (idx >= 0) state.notes.splice(idx, 1);
+      save();
+      closeModal();
+      toast('Not silindi', { label: 'Geri al', run: () => { state.notes.splice(idx, 0, removed); save(); refresh(); } });
+    });
+    (note ? text : title).focus();
+  }, () => {
+    commit();
+    if (currentRoute().name === 'notes') refresh();
+  });
+}
+
 /* ---------- Modal ---------- */
-function openModal(html, onMount) {
+let modalOnClose = null;
+function openModal(html, onMount, onClose) {
+  modalOnClose = onClose || null;
   const root = $('#modal-root');
   root.innerHTML = `<div class="overlay"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
   const overlay = $('.overlay', root);
@@ -731,8 +903,11 @@ function openModal(html, onMount) {
   return modal;
 }
 function closeModal() {
+  const fn = modalOnClose;
+  modalOnClose = null;
   $('#modal-root').innerHTML = '';
   document.body.classList.remove('modal-open');
+  fn?.();
 }
 
 /* ---------- Öğe ekle / düzenle ---------- */
@@ -1100,7 +1275,7 @@ function openSettings() {
             <button type="button" class="btn" id="export">⬇️ Yedeği indir</button>
             <label class="btn">⬆️ Yedekten yükle<input type="file" accept="application/json,.json" id="import" hidden></label>
           </div>
-          <p class="muted small">${state.collections.length} bölüm · ${state.items.length} öğe · ${(bytes / 1024).toFixed(0)} KB kullanılıyor</p>
+          <p class="muted small">${state.collections.length} bölüm · ${state.items.length} öğe · ${state.notes.length} not · ${(bytes / 1024).toFixed(0)} KB kullanılıyor</p>
           <p class="small" id="last-backup">${state.settings.lastBackup
             ? `Son yedek: ${fmtDate(toISO(new Date(state.settings.lastBackup)), true)}`
             : '⚠️ Henüz hiç yedek almadın.'}</p>
@@ -1198,6 +1373,8 @@ const actions = {
   'edit-item': (el) => openItemModal({ id: el.dataset.id }),
   'toggle-done': (el) => toggleDone(el.dataset.id),
   'toggle-show-done': () => { ui.showDone = !ui.showDone; refresh(); },
+  'new-note': () => openNoteModal(),
+  'edit-note': (el) => openNoteModal(el.dataset.id),
   'select-day': (el) => { ui.calSelected = el.dataset.day; renderCalendar(); },
   'cal-prev': () => { const { y, m } = ui.calMonth; ui.calMonth = m ? { y, m: m - 1 } : { y: y - 1, m: 11 }; renderCalendar(); },
   'cal-next': () => { const { y, m } = ui.calMonth; ui.calMonth = m < 11 ? { y, m: m + 1 } : { y: y + 1, m: 0 }; renderCalendar(); },

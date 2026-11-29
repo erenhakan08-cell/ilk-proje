@@ -37,6 +37,11 @@ Kurulum gerektirmez: düz HTML + CSS + JavaScript. Veriler tarayıcında (localS
 - Bir güne tıkla → o günün listesi ve “Bu güne ekle” düğmesi; altta ayın ajandası.
 - Ana sayfada “Yaklaşan bitiş tarihleri” ve gecikmiş sayısı.
 
+**Notlar**
+- Ayrı “Notlar” sekmesi: başlık + metin, renkli not kartları.
+- Önemli notları 📌 sabitle, notlarda ara.
+- Yazdıkça otomatik kaydedilir; silinen not “Geri al” ile geri gelir.
+
 **Diğer**
 - Açık / koyu tema (sistem ayarını da takip eder).
 - Yedeği indir / yedekten yükle (JSON) — başka cihaza taşımak için.
