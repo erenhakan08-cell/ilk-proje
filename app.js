@@ -270,14 +270,6 @@ window.addEventListener('hashchange', () => {
 });
 
 /* ---------- Ana sayfa ---------- */
-function greeting() {
-  const h = new Date().getHours();
-  if (h < 5) return 'İyi geceler';
-  if (h < 12) return 'Günaydın';
-  if (h < 18) return 'İyi günler';
-  return 'İyi akşamlar';
-}
-
 function renderHome() {
   const today = todayISO();
   const pending = state.items.filter((i) => !i.done && getCol(i.collectionId));
@@ -289,7 +281,7 @@ function renderHome() {
   app.innerHTML = `
     <section class="hero">
       <div>
-        <h1>${greeting()} 👋</h1>
+        <h1>Hoş geldin 👋</h1>
         <p class="muted">${fmtLong(today)}</p>
       </div>
       <div class="stats">
